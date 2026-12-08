@@ -10,18 +10,21 @@ class Process:
     Implements access management to a critical section (CS) via fully
     distributed mutual exclusion (MUTEX).
 
-    Processes broadcast messages (ENTER, ALLOW, RELEASE) timestamped with
-    logical (lamport) clocks. All messages are stored in local queues sorted by
-    logical clock time.
+    Processes exchange messages (ENTER, ALLOW, RELEASE) timestamped with
+    logical (lamport) clocks. ENTER and RELEASE messages are sent to all other
+    processes, an ALLOW message only to the requesting process. All messages
+    are stored in local queues sorted by logical clock time (ties are broken by
+    process ID, see __cleanup_queue).
 
     Processes follow different behavioral patterns. An ACTIVE process competes 
     with others for accessing the critical section. A PASSIVE process will never 
     request to enter the critical section itself but will allow others to do so.
 
-    A process broadcasts an ENTER request if it wants to enter the CS. A process
-    that doesn't want to ENTER replies with an ALLOW broadcast. A process that
-    wants to ENTER and receives another ENTER request replies with an ALLOW
-    broadcast (which is then later in time than its own ENTER request).
+    A process sends an ENTER request to all other processes if it wants to
+    enter the CS. A process that doesn't want to ENTER replies with an ALLOW
+    message to the requester. A process that wants to ENTER and receives
+    another ENTER request replies with an ALLOW message to the requester as
+    well (which is then later in time than its own ENTER request).
 
     A process enters the CS if a) its ENTER message is first in the queue (it is
     the oldest pending message) AND b) all other processes have sent messages
@@ -56,6 +59,10 @@ class Process:
     def __cleanup_queue(self):
         if len(self.queue) > 0:
             # self.queue.sort(key = lambda tup: tup[0])
+            # Sort by timestamp; messages with equal timestamps are ordered by
+            # process ID. IDs are strings, so they are compared
+            # lexicographically (e.g. '10' < '9'). All processes compare in the
+            # same way, which yields a unique order.
             self.queue.sort()
             # There should never be old ALLOW messages at the head of the queue
             while self.queue[0][2] == ALLOW:
@@ -150,7 +157,7 @@ class Process:
     def run(self):
         while True:
             # Enter the critical section if
-            # 1) there are more than one process left and
+            # 1) there is more than one process in the group and
             # 2) this peer has active behavior and
             # 3) random is true
             if len(self.all_processes) > 1 and \
@@ -175,6 +182,6 @@ class Process:
                 self.__release()
                 continue
 
-            # Occasionally serve requests to enter (
+            # Occasionally receive and serve messages of other processes
             if random.choice([True, False]):
                 self.__receive()

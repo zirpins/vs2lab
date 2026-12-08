@@ -29,7 +29,7 @@ def create_and_run(num_bits, peer_name, peer_type, proc_class, enter_bar, run_ba
     :param num_bits: address range of the channel
     :param peer_name: original name of the peer
     :param peer_type: behavior type of the peer
-    :param node_class: class of peer
+    :param proc_class: class of peer
     :param enter_bar: barrier syncing channel population 
     :param run_bar: barrier syncing bootstrap
     """
@@ -37,7 +37,7 @@ def create_and_run(num_bits, peer_name, peer_type, proc_class, enter_bar, run_ba
     proc = proc_class(chan)
     enter_bar.wait()  # wait for all peers to join the channel
     proc.init(peer_name, peer_type)  # do some bootstrapping
-    run_bar.wait()  # wait for all nodes to finish
+    run_bar.wait()  # wait for all peers to finish bootstrapping
     proc.run()  # start operating
 
 
