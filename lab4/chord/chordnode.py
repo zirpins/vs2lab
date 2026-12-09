@@ -80,8 +80,11 @@ class ChordNode:
         The node is the first one after the i'th offset p+2^(i-1).
         The node is located in the set of known nodes.
         :param i: row of finger table
-        :return: node for i'th row of finger table (None if the node list contains only this node)
+        :return: node for i'th row of finger table
         """
+        if len(self.node_list) == 1:
+            return self.node_id
+
         target = (self.node_id + pow(2, i - 1)) % self.MAXPROC  # name p+2^(i-1) whose successor is searched
         lwbi = self.node_list.index(self.node_id)  # initialize lower segment bound as own index in node set (p)
         upbi = (lwbi + 1) % len(self.node_list)  # initialize upper segment bound as index of next neighbor
@@ -105,7 +108,8 @@ class ChordNode:
         :param key: key to be located
         :return: located node name
         """
-        if self.in_between(key, self.finger_table[0] + 1, self.node_id + 1):  # key in (FT[0],self]
+        predecessor = self.finger_table[0]
+        if predecessor == self.node_id or self.in_between(key, predecessor + 1, self.node_id + 1):
             return self.node_id  # node is responsible
         elif self.in_between(key, self.node_id + 1, self.finger_table[1]):  # key in (self,FT[1])
             return self.finger_table[1]  # successor responsible
@@ -149,16 +153,16 @@ class ChordNode:
                 break
 
             if request[0] == constChord.LOOKUP_REQ:  # A lookup request
+                key = request[1]
+                client_id = request[2] if len(request) > 2 else sender
                 self.logger.info("Node {:04n} received LOOKUP {:04n} from {:04n}."
-                                 .format(self.node_id, int(request[1]), int(sender)))
+                                 .format(self.node_id, key, int(sender)))
 
-                # look up and return local successor
-                next_id: int = self.local_successor_node(request[1])
-                self.channel.send_to([sender], (constChord.LOOKUP_REP, next_id))
-
-                # Finally do a sanity check
-                if not self.channel.exists(next_id):  # probe for existence
-                    self.delete_node(next_id)  # purge disappeared node
+                next_id = self.local_successor_node(key)
+                if next_id == self.node_id:
+                    self.channel.send_to([client_id], (constChord.LOOKUP_REP, self.node_id))
+                else:
+                    self.channel.send_to([str(next_id)], (constChord.LOOKUP_REQ, key, client_id))
 
             elif request[0] == constChord.JOIN:
                 # Join request (the node was already registered above)

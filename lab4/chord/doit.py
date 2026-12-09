@@ -8,6 +8,7 @@ Chord Application
 """
 
 import logging
+import random
 import sys
 import multiprocessing as mp
 
@@ -19,7 +20,7 @@ lab_logging.setup(stream_level=logging.INFO)
 
 
 class DummyChordClient:
-    """A dummy client template with the channel boilerplate"""
+    """Send one lookup request and shut down the ring after the reply."""
 
     def __init__(self, channel):
         self.channel = channel
@@ -29,10 +30,17 @@ class DummyChordClient:
         self.channel.bind(self.node_id)
 
     def run(self):
-        print("Implement me pls...")
-        self.channel.send_to(  # a final multicast
-            {i.decode() for i in list(self.channel.channel.smembers('node'))},
-            constChord.STOP)
+        nodes = self.channel.subgroup('node')
+        start_id = random.choice(list(nodes))
+        key = random.randrange(self.channel.MAXPROC)
+        self.channel.send_to([start_id], (constChord.LOOKUP_REQ, key, self.node_id))
+
+        # The responsible node replies directly, regardless of the starting node.
+        _, (reply_type, successor_id) = self.channel.receive_from_any()
+        assert reply_type == constChord.LOOKUP_REP, 'expected a lookup reply'
+        print(f"LOOKUP({key}) via node {start_id}: successor is {successor_id}")
+
+        self.channel.send_to(nodes, constChord.STOP)
 
 
 def create_and_run(num_bits, node_class, enter_bar, run_bar):
